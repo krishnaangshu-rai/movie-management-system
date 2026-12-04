@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- Page character encoding -->
+    <meta charset="UTF-8" />
+
+    <!-- Responsive layout -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Browser tab title -->
+    <title>Golden Frame | Movie Collection</title>
+
+    <!-- Load Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+
+  <body>
+    <main class="page-container">
+      <!-- Website navigation -->
+      <header class="site-header">
+        <!-- Website logo on the left -->
+        <a href="#" class="logo"> GOLDEN<span>FRAME.</span> </a>
+
+        <!-- Search and navigation on the right -->
+        <div class="header-right">
+          <!-- Navbar search -->
+          <div class="nav-search">
+            <input
+              type="text"
+              id="movie-search"
+              placeholder="Search movies..."
+              autocomplete="off"
+            />
+          </div>
+
+          <!-- Navigation links -->
+          <nav>
+            <a href="#">Home</a>
+            <a href="#movies-section">Movies</a>
+          </nav>
+        </div>
+      </header>
+
+      <!-- Hero banner -->
+      <section class="hero-banner">
+        <!-- Hero text -->
+        <div class="hero-content">
+          <span class="eyebrow">YOUR CINEMA EXPERIENCE</span>
+
+          <h1>Stories worth <span>watching.</span></h1>
+
+          <p>
+            Discover movies, explore stories and enjoy your favourite cinema
+            collection.
+          </p>
+
+          <a href="#movies-section" class="hero-button"> Explore Collection </a>
+        </div>
+
+        <!-- Glass information card -->
+        <div class="glass-card">
+          <span>WELCOME TO</span>
+
+          <h2>Golden Frame</h2>
+
+          <p>Where every story matters.</p>
+
+          <div class="gold-line"></div>
+
+          <span>CURATED MOVIE COLLECTION</span>
+        </div>
+      </section>
+
+      <!-- Movie collection section -->
+      <section id="movies-section">
+        <!-- Section heading -->
+        <div class="section-heading">
+          <span class="eyebrow">EXPLORE</span>
+
+          <h2>Movie Collection</h2>
+
+          <p>Discover something worth watching.</p>
+        </div>
+
+        <!-- Movie category filters -->
+        <div class="movie-filters">
+          <button class="filter-button active" data-filter="all">
+            All Movies
+          </button>
+
+          <button class="filter-button" data-filter="top">Top Movies</button>
+
+          <button class="filter-button" data-filter="hot">Hot Movies</button>
+        </div>
+
+        <!-- Movies will be displayed here -->
+        <div id="movies-container"></div>
+
+        <!-- Movie details modal -->
+        <div id="movie-modal" class="movie-modal">
+          <!-- Modal content -->
+          <div class="modal-content">
+            <!-- Close button -->
+            <button id="close-modal" class="close-modal">&times;</button>
+
+            <!-- Movie poster -->
+            <div class="modal-poster">
+              <img id="modal-poster" src="" alt="Movie poster" />
+            </div>
+
+            <!-- Movie information -->
+            <div class="modal-details">
+              <span class="eyebrow">MOVIE DETAILS</span>
+
+              <h2 id="modal-title">Movie Title</h2>
+
+              <div class="modal-meta">
+                <span id="modal-rating"></span>
+                <span id="modal-release"></span>
+              </div>
+
+              <div id="modal-labels" class="movie-labels"></div>
+
+              <p id="modal-description">Movie description will appear here.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Load JavaScript -->
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

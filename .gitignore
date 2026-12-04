@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Turbo cache
+.turbo/
+
+# Build output
+dist/
+
+# Environment variables
+.env
+.env.*
+
+# macOS files
+.DS_Store
+
+# Logs
+*.log
+
+# Test coverage
+coverage/
