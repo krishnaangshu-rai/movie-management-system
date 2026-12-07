@@ -8,22 +8,145 @@ import {
   deleteMovieById,
 } from "./movie.service.js";
 
+// Allowed fields for movie data
+const allowedFields = [
+  "title",
+  "description",
+  "poster_url",
+  "release_date",
+  "rating",
+  "is_top",
+  "is_hot",
+];
+
+// Check whether request body is a valid object
+const isValidObject = (data: unknown): data is Record<string, unknown> => {
+  return typeof data === "object" && data !== null && !Array.isArray(data);
+};
+
+// Check whether a date is a valid YYYY-MM-DD date
+const isValidDate = (date: string): boolean => {
+  // Check expected date format
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  // Parse the date
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
+
+  // Confirm parsed date matches original date
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === date
+  );
+};
+
+// Validate incoming movie data
+const validateMovieData = (data: unknown): string | null => {
+  // Check whether body is a valid object
+  if (!isValidObject(data)) {
+    return "Invalid request body";
+  }
+
+  // Reject unexpected fields
+  const unknownFields = Object.keys(data).filter(
+    (field) => !allowedFields.includes(field),
+  );
+
+  if (unknownFields.length > 0) {
+    return `Unexpected fields: ${unknownFields.join(", ")}`;
+  }
+
+  // Validate movie title
+  if (typeof data.title !== "string" || !data.title.trim()) {
+    return "Movie title is required";
+  }
+
+  // Validate description
+  if (
+    data.description !== undefined &&
+    data.description !== null &&
+    typeof data.description !== "string"
+  ) {
+    return "Description must be a string";
+  }
+
+  // Validate poster URL
+  if (
+    data.poster_url !== undefined &&
+    data.poster_url !== null &&
+    typeof data.poster_url !== "string"
+  ) {
+    return "Poster URL must be a string";
+  }
+
+  // Validate rating
+  if (
+    data.rating !== undefined &&
+    data.rating !== null &&
+    (typeof data.rating !== "number" ||
+      !Number.isFinite(data.rating) ||
+      data.rating < 0 ||
+      data.rating > 10)
+  ) {
+    return "Rating must be a number between 0 and 10";
+  }
+
+  // Validate is_top
+  if (data.is_top !== undefined && typeof data.is_top !== "boolean") {
+    return "is_top must be true or false";
+  }
+
+  // Validate is_hot
+  if (data.is_hot !== undefined && typeof data.is_hot !== "boolean") {
+    return "is_hot must be true or false";
+  }
+
+  // Validate release date
+  if (
+    data.release_date !== undefined &&
+    data.release_date !== null &&
+    (typeof data.release_date !== "string" || !isValidDate(data.release_date))
+  ) {
+    return "Release date must be a valid YYYY-MM-DD date";
+  }
+
+  // All validations passed
+  return null;
+};
+
+// Validate movie ID from URL parameters
+const getValidMovieId = (id: unknown): number | null => {
+  // Make sure ID is a string containing only positive digits
+  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
+    return null;
+  }
+
+  // Convert string ID into a number
+  const movieId = Number(id);
+
+  // Check whether it is a safe integer
+  if (!Number.isSafeInteger(movieId)) {
+    return null;
+  }
+
+  return movieId;
+};
+
 // Handle requests to get all movies
 export const getMovies = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Wait for movies from the service
+    // Get all movies from the service
     const movies = await getAllMovies();
 
-    // Send the movies back to the client
-    res.json({
+    // Send movies back to the client
+    res.status(200).json({
       message: "Movies fetched successfully",
-      movies: movies,
+      movies,
     });
   } catch (error) {
-    // Handle database or server errors
     console.error("Error fetching movies:", error);
 
-    // Send an error response
     res.status(500).json({
       message: "Failed to fetch movies",
     });
@@ -36,77 +159,30 @@ export const createMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Get movie data from the request body
+    // Validate incoming movie data
+    const validationError = validateMovieData(req.body);
+
+    if (validationError) {
+      res.status(400).json({
+        message: validationError,
+      });
+      return;
+    }
+
+    // Get validated movie data
     const movieData = req.body;
 
-    // Check whether the movie title is missing or empty
-    if (!movieData.title || !movieData.title.trim()) {
-      res.status(400).json({
-        message: "Movie title is required",
-      });
-      return;
-    }
-
-    // Check whether the rating is a valid number
-    if (
-      movieData.rating !== undefined &&
-      (typeof movieData.rating !== "number" ||
-        movieData.rating < 0 ||
-        movieData.rating > 10)
-    ) {
-      res.status(400).json({
-        message: "Rating must be a number between 0 and 10",
-      });
-      return;
-    }
-
-    // Check whether is_top is a boolean
-    if (
-      movieData.is_top !== undefined &&
-      typeof movieData.is_top !== "boolean"
-    ) {
-      res.status(400).json({
-        message: "is_top must be true or false",
-      });
-      return;
-    }
-
-    // Check whether is_hot is a boolean
-    if (
-      movieData.is_hot !== undefined &&
-      typeof movieData.is_hot !== "boolean"
-    ) {
-      res.status(400).json({
-        message: "is_hot must be true or false",
-      });
-      return;
-    }
-
-    // Check whether the release date is valid
-    if (
-      movieData.release_date !== undefined &&
-      movieData.release_date !== null &&
-      Number.isNaN(Date.parse(movieData.release_date))
-    ) {
-      res.status(400).json({
-        message: "Release date must be a valid date",
-      });
-      return;
-    }
-
-    // Send movie data to the service
+    // Create movie through the service
     const newMovie = await addMovie(movieData);
 
-    // Send the created movie back to the client
+    // Send created movie back to the client
     res.status(201).json({
       message: "Movie created successfully",
       movie: newMovie,
     });
   } catch (error) {
-    // Handle database or server errors
     console.error("Error creating movie:", error);
 
-    // Send an error response
     res.status(500).json({
       message: "Failed to create movie",
     });
@@ -119,79 +195,33 @@ export const updateMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Get movie ID from the URL
-    const movieId = Number(req.params.id);
+    // Validate movie ID
+    const movieId = getValidMovieId(req.params.id);
 
-    // Check whether the movie ID is a valid positive number
-    if (!Number.isInteger(movieId) || movieId <= 0) {
+    if (movieId === null) {
       res.status(400).json({
         message: "Invalid movie ID",
       });
       return;
     }
 
-    // Get updated movie data from the request body
+    // Validate incoming movie data
+    const validationError = validateMovieData(req.body);
+
+    if (validationError) {
+      res.status(400).json({
+        message: validationError,
+      });
+      return;
+    }
+
+    // Get validated movie data
     const movieData = req.body;
 
-    // Check whether the movie title is missing or empty
-    if (!movieData.title || !movieData.title.trim()) {
-      res.status(400).json({
-        message: "Movie title is required",
-      });
-      return;
-    }
-
-    // Check whether the rating is a valid number
-    if (
-      movieData.rating !== undefined &&
-      (typeof movieData.rating !== "number" ||
-        movieData.rating < 0 ||
-        movieData.rating > 10)
-    ) {
-      res.status(400).json({
-        message: "Rating must be a number between 0 and 10",
-      });
-      return;
-    }
-
-    // Check whether is_top is a boolean
-    if (
-      movieData.is_top !== undefined &&
-      typeof movieData.is_top !== "boolean"
-    ) {
-      res.status(400).json({
-        message: "is_top must be true or false",
-      });
-      return;
-    }
-
-    // Check whether is_hot is a boolean
-    if (
-      movieData.is_hot !== undefined &&
-      typeof movieData.is_hot !== "boolean"
-    ) {
-      res.status(400).json({
-        message: "is_hot must be true or false",
-      });
-      return;
-    }
-
-    // Check whether the release date is valid
-    if (
-      movieData.release_date !== undefined &&
-      movieData.release_date !== null &&
-      Number.isNaN(Date.parse(movieData.release_date))
-    ) {
-      res.status(400).json({
-        message: "Release date must be a valid date",
-      });
-      return;
-    }
-
-    // Send ID and movie data to the service
+    // Update movie through the service
     const updatedMovie = await editMovieDetails(movieId, movieData);
 
-    // Check whether the movie exists
+    // Check whether movie exists
     if (!updatedMovie) {
       res.status(404).json({
         message: "Movie not found",
@@ -199,16 +229,14 @@ export const updateMovie = async (
       return;
     }
 
-    // Send the updated movie back to the client
+    // Send updated movie back to the client
     res.status(200).json({
       message: "Movie updated successfully",
       movie: updatedMovie,
     });
   } catch (error) {
-    // Handle database or server errors
     console.error("Error updating movie:", error);
 
-    // Send an error response
     res.status(500).json({
       message: "Failed to update movie",
     });
@@ -221,21 +249,20 @@ export const deleteMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Get movie ID from the URL
-    const movieId = Number(req.params.id);
+    // Validate movie ID
+    const movieId = getValidMovieId(req.params.id);
 
-    // Check whether the movie ID is a valid positive number
-    if (!Number.isInteger(movieId) || movieId <= 0) {
+    if (movieId === null) {
       res.status(400).json({
         message: "Invalid movie ID",
       });
       return;
     }
 
-    // Send movie ID to the service
+    // Delete movie through the service
     const deletedMovie = await deleteMovieById(movieId);
 
-    // Check whether the movie exists
+    // Check whether movie exists
     if (!deletedMovie) {
       res.status(404).json({
         message: "Movie not found",
@@ -249,10 +276,8 @@ export const deleteMovie = async (
       movie: deletedMovie,
     });
   } catch (error) {
-    // Handle database or server errors
     console.error("Error deleting movie:", error);
 
-    // Send an error response
     res.status(500).json({
       message: "Failed to delete movie",
     });
