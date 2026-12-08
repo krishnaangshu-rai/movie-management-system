@@ -272,7 +272,30 @@ The following operations were verified:
 - Delete the movie through Admin API
 - Verify that the deleted movie is no longer available through User API
 
-**Result:** All 7 automated API integration tests passed.
+The Admin API and User API were manually tested using `curl` commands and browser requests.
+
+The following operations were verified:
+
+- Create a movie through Admin API
+- Retrieve movies through Admin API
+- Retrieve the same movies through User API
+- Update a movie through Admin API
+- Verify updated data through User API
+- Delete a movie through Admin API
+- Verify that the deleted movie is no longer available through User API
+
+Additional validation and security checks were performed:
+
+- Invalid rating values were rejected
+- Unexpected request fields were rejected
+- Invalid movie IDs were rejected
+- SQL injection-style input was safely stored as plain text using parameterized queries
+- Oversized JSON requests were rejected with HTTP 413
+- User API database permissions were verified as read-only
+
+The frontend was manually tested for movie loading, search, filters, movie details modal, scrolling, and responsive layout.
+
+**Build Result:** All 3 applications built successfully using `pnpm build`.
 
 The frontend was also manually tested for movie loading, search, filters, movie details modal, scrolling, and responsive layout.
 
