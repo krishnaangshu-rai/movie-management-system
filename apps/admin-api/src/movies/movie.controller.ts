@@ -1,3 +1,4 @@
+
 import type { Request, Response } from "express";
 
 // Import movie service functions
@@ -7,6 +8,9 @@ import {
   editMovieDetails,
   deleteMovieById,
 } from "./movie.service.js";
+
+// Import MovieInput type
+import type { MovieInput } from "./movie.types.js";
 
 // Allowed fields for movie data
 const allowedFields = [
@@ -19,22 +23,26 @@ const allowedFields = [
   "is_hot",
 ];
 
+// Maximum allowed character lengths
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_POSTER_URL_LENGTH = 2048;
+
 // Check whether request body is a valid object
-const isValidObject = (data: unknown): data is Record<string, unknown> => {
+const isValidObject = (
+  data: unknown,
+): data is Record<string, unknown> => {
   return typeof data === "object" && data !== null && !Array.isArray(data);
 };
 
 // Check whether a date is a valid YYYY-MM-DD date
 const isValidDate = (date: string): boolean => {
-  // Check expected date format
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return false;
   }
 
-  // Parse the date
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
 
-  // Confirm parsed date matches original date
   return (
     !Number.isNaN(parsedDate.getTime()) &&
     parsedDate.toISOString().slice(0, 10) === date
@@ -42,8 +50,85 @@ const isValidDate = (date: string): boolean => {
 };
 
 // Validate incoming movie data
-const validateMovieData = (data: unknown): string | null => {
-  // Check whether body is a valid object
+const isValidMovieData = (data: unknown): data is MovieInput => {
+  if (!isValidObject(data)) {
+    return false;
+  }
+
+  // Reject unexpected fields
+  const unknownFields = Object.keys(data).filter(
+    (field) => !allowedFields.includes(field),
+  );
+
+  if (unknownFields.length > 0) {
+    return false;
+  }
+
+  // Validate title
+  if (
+    typeof data.title !== "string" ||
+    !data.title.trim() ||
+    data.title.length > MAX_TITLE_LENGTH
+  ) {
+    return false;
+  }
+
+  // Validate description
+  if (
+    data.description !== undefined &&
+    data.description !== null &&
+    (typeof data.description !== "string" ||
+      data.description.length > MAX_DESCRIPTION_LENGTH)
+  ) {
+    return false;
+  }
+
+  // Validate poster URL
+  if (
+    data.poster_url !== undefined &&
+    data.poster_url !== null &&
+    (typeof data.poster_url !== "string" ||
+      data.poster_url.length > MAX_POSTER_URL_LENGTH)
+  ) {
+    return false;
+  }
+
+  // Validate rating
+  if (
+    data.rating !== undefined &&
+    data.rating !== null &&
+    (typeof data.rating !== "number" ||
+      !Number.isFinite(data.rating) ||
+      data.rating < 0 ||
+      data.rating > 10)
+  ) {
+    return false;
+  }
+
+  // Validate is_top
+  if (data.is_top !== undefined && typeof data.is_top !== "boolean") {
+    return false;
+  }
+
+  // Validate is_hot
+  if (data.is_hot !== undefined && typeof data.is_hot !== "boolean") {
+    return false;
+  }
+
+  // Validate release date
+  if (
+    data.release_date !== undefined &&
+    data.release_date !== null &&
+    (typeof data.release_date !== "string" || !isValidDate(data.release_date))
+  ) {
+    return false;
+  }
+
+  return true;
+};
+
+// Get validation error message
+const getMovieValidationError = (data: unknown): string => {
   if (!isValidObject(data)) {
     return "Invalid request body";
   }
@@ -57,9 +142,13 @@ const validateMovieData = (data: unknown): string | null => {
     return `Unexpected fields: ${unknownFields.join(", ")}`;
   }
 
-  // Validate movie title
+  // Validate title
   if (typeof data.title !== "string" || !data.title.trim()) {
     return "Movie title is required";
+  }
+
+  if (data.title.length > MAX_TITLE_LENGTH) {
+    return "Movie title cannot exceed 200 characters";
   }
 
   // Validate description
@@ -71,6 +160,13 @@ const validateMovieData = (data: unknown): string | null => {
     return "Description must be a string";
   }
 
+  if (
+    typeof data.description === "string" &&
+    data.description.length > MAX_DESCRIPTION_LENGTH
+  ) {
+    return "Description cannot exceed 2000 characters";
+  }
+
   // Validate poster URL
   if (
     data.poster_url !== undefined &&
@@ -78,6 +174,13 @@ const validateMovieData = (data: unknown): string | null => {
     typeof data.poster_url !== "string"
   ) {
     return "Poster URL must be a string";
+  }
+
+  if (
+    typeof data.poster_url === "string" &&
+    data.poster_url.length > MAX_POSTER_URL_LENGTH
+  ) {
+    return "Poster URL cannot exceed 2048 characters";
   }
 
   // Validate rating
@@ -111,21 +214,17 @@ const validateMovieData = (data: unknown): string | null => {
     return "Release date must be a valid YYYY-MM-DD date";
   }
 
-  // All validations passed
-  return null;
+  return "Invalid movie data";
 };
 
 // Validate movie ID from URL parameters
 const getValidMovieId = (id: unknown): number | null => {
-  // Make sure ID is a string containing only positive digits
   if (typeof id !== "string" || !/^[1-9]\d*$/.test(id)) {
     return null;
   }
 
-  // Convert string ID into a number
   const movieId = Number(id);
 
-  // Check whether it is a safe integer
   if (!Number.isSafeInteger(movieId)) {
     return null;
   }
@@ -134,12 +233,13 @@ const getValidMovieId = (id: unknown): number | null => {
 };
 
 // Handle requests to get all movies
-export const getMovies = async (req: Request, res: Response): Promise<void> => {
+export const getMovies = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
-    // Get all movies from the service
     const movies = await getAllMovies();
 
-    // Send movies back to the client
     res.status(200).json({
       message: "Movies fetched successfully",
       movies,
@@ -159,23 +259,17 @@ export const createMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Validate incoming movie data
-    const validationError = validateMovieData(req.body);
-
-    if (validationError) {
+    // Validate incoming data
+    if (!isValidMovieData(req.body)) {
       res.status(400).json({
-        message: validationError,
+        message: getMovieValidationError(req.body),
       });
       return;
     }
 
-    // Get validated movie data
-    const movieData = req.body;
+    // Create movie after successful validation
+    const newMovie = await addMovie(req.body);
 
-    // Create movie through the service
-    const newMovie = await addMovie(movieData);
-
-    // Send created movie back to the client
     res.status(201).json({
       message: "Movie created successfully",
       movie: newMovie,
@@ -205,23 +299,17 @@ export const updateMovie = async (
       return;
     }
 
-    // Validate incoming movie data
-    const validationError = validateMovieData(req.body);
-
-    if (validationError) {
+    // Validate incoming data
+    if (!isValidMovieData(req.body)) {
       res.status(400).json({
-        message: validationError,
+        message: getMovieValidationError(req.body),
       });
       return;
     }
 
-    // Get validated movie data
-    const movieData = req.body;
+    // Update movie after successful validation
+    const updatedMovie = await editMovieDetails(movieId, req.body);
 
-    // Update movie through the service
-    const updatedMovie = await editMovieDetails(movieId, movieData);
-
-    // Check whether movie exists
     if (!updatedMovie) {
       res.status(404).json({
         message: "Movie not found",
@@ -229,7 +317,6 @@ export const updateMovie = async (
       return;
     }
 
-    // Send updated movie back to the client
     res.status(200).json({
       message: "Movie updated successfully",
       movie: updatedMovie,
@@ -259,10 +346,9 @@ export const deleteMovie = async (
       return;
     }
 
-    // Delete movie through the service
+    // Delete movie
     const deletedMovie = await deleteMovieById(movieId);
 
-    // Check whether movie exists
     if (!deletedMovie) {
       res.status(404).json({
         message: "Movie not found",
@@ -270,7 +356,6 @@ export const deleteMovie = async (
       return;
     }
 
-    // Send success response
     res.status(200).json({
       message: "Movie deleted successfully",
       movie: deletedMovie,
@@ -283,3 +368,4 @@ export const deleteMovie = async (
     });
   }
 };
+

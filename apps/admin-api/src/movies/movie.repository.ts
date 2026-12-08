@@ -1,4 +1,8 @@
+// Import the PostgreSQL connection pool
 import pool from "../config/db.js";
+
+// Import the MovieInput type
+import type { MovieInput } from "./movie.types.js";
 
 // Fetch all movies from the database
 export const findAllMovies = async () => {
@@ -10,8 +14,8 @@ export const findAllMovies = async () => {
 };
 
 // Insert a new movie into the database
-export const createMovie = async (movie: any) => {
-  // Insert movie data using parameterized query
+export const createMovie = async (movie: MovieInput) => {
+  // Insert movie data using a parameterized query
   const result = await pool.query(
     `INSERT INTO movies
     (title, description, poster_url, release_date, rating, is_top, is_hot)
@@ -33,7 +37,7 @@ export const createMovie = async (movie: any) => {
 };
 
 // Update an existing movie in the database
-export const updateMovie = async (id: number, movie: any) => {
+export const updateMovie = async (id: number, movie: MovieInput) => {
   // Update movie fields for the matching ID
   const result = await pool.query(
     `UPDATE movies
