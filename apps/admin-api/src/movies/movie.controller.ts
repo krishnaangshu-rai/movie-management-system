@@ -1,5 +1,7 @@
-
 import type { Request, Response } from "express";
+import { unlink } from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 
 // Import movie service functions
 import {
@@ -28,10 +30,14 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_POSTER_URL_LENGTH = 2048;
 
+// Locate the shared uploads folder
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const uploadsFolder = path.resolve(__dirname, "../../../../uploads/posters");
+
 // Check whether request body is a valid object
-const isValidObject = (
-  data: unknown,
-): data is Record<string, unknown> => {
+const isValidObject = (data: unknown): data is Record<string, unknown> => {
   return typeof data === "object" && data !== null && !Array.isArray(data);
 };
 
@@ -47,6 +53,41 @@ const isValidDate = (date: string): boolean => {
     !Number.isNaN(parsedDate.getTime()) &&
     parsedDate.toISOString().slice(0, 10) === date
   );
+};
+
+// Convert multipart form values into correct data types
+const normalizeMovieData = (data: unknown): unknown => {
+  if (!isValidObject(data)) {
+    return data;
+  }
+
+  const normalized = { ...data };
+
+  // Convert rating string into a number
+  if (typeof normalized.rating === "string") {
+    normalized.rating =
+      normalized.rating.trim() === "" ? null : Number(normalized.rating);
+  }
+
+  // Convert checkbox values into booleans
+  for (const field of ["is_top", "is_hot"] as const) {
+    if (typeof normalized[field] === "string") {
+      if (normalized[field] === "true") {
+        normalized[field] = true;
+      } else if (normalized[field] === "false") {
+        normalized[field] = false;
+      }
+    }
+  }
+
+  // Convert empty optional fields into null
+  for (const field of ["description", "poster_url", "release_date"] as const) {
+    if (normalized[field] === "") {
+      normalized[field] = null;
+    }
+  }
+
+  return normalized;
 };
 
 // Validate incoming movie data
@@ -83,7 +124,7 @@ const isValidMovieData = (data: unknown): data is MovieInput => {
     return false;
   }
 
-  // Validate poster URL
+  // Validate poster URL or uploaded image path
   if (
     data.poster_url !== undefined &&
     data.poster_url !== null &&
@@ -232,11 +273,48 @@ const getValidMovieId = (id: unknown): number | null => {
   return movieId;
 };
 
-// Handle requests to get all movies
-export const getMovies = async (
-  req: Request,
-  res: Response,
+// Create the poster path for database storage
+const getUploadedPosterPath = (filename: string): string => {
+  return `/uploads/posters/${filename}`;
+};
+
+// Delete a local poster only when no movie uses it
+const cleanupPosterIfUnused = async (
+  posterPath: string | null | undefined,
 ): Promise<void> => {
+  // Ignore empty paths and external image URLs
+  if (!posterPath || !/^\/uploads\/posters\/[^/]+$/.test(posterPath)) {
+    return;
+  }
+
+  try {
+    // Check whether another movie still uses this poster
+    const movies = await getAllMovies();
+
+    const isStillUsed = movies.some((movie) => movie.poster_url === posterPath);
+
+    if (isStillUsed) {
+      return;
+    }
+
+    // Delete the unused local image
+    const filename = path.basename(posterPath);
+    const filePath = path.resolve(uploadsFolder, filename);
+
+    await unlink(filePath);
+
+    console.log("Unused poster deleted:", filename);
+  } catch (error) {
+    const fileError = error as NodeJS.ErrnoException;
+
+    if (fileError.code !== "ENOENT") {
+      console.error("Poster cleanup failed:", error);
+    }
+  }
+};
+
+// Handle requests to get all movies
+export const getMovies = async (req: Request, res: Response): Promise<void> => {
   try {
     const movies = await getAllMovies();
 
@@ -259,16 +337,23 @@ export const createMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Validate incoming data
-    if (!isValidMovieData(req.body)) {
+    const normalizedData = normalizeMovieData(req.body);
+
+    const movieData = {
+      ...(isValidObject(normalizedData) ? normalizedData : {}),
+      ...(req.file
+        ? { poster_url: getUploadedPosterPath(req.file.filename) }
+        : {}),
+    };
+
+    if (!isValidMovieData(movieData)) {
       res.status(400).json({
-        message: getMovieValidationError(req.body),
+        message: getMovieValidationError(movieData),
       });
       return;
     }
 
-    // Create movie after successful validation
-    const newMovie = await addMovie(req.body);
+    const newMovie = await addMovie(movieData);
 
     res.status(201).json({
       message: "Movie created successfully",
@@ -289,7 +374,6 @@ export const updateMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Validate movie ID
     const movieId = getValidMovieId(req.params.id);
 
     if (movieId === null) {
@@ -299,22 +383,45 @@ export const updateMovie = async (
       return;
     }
 
-    // Validate incoming data
-    if (!isValidMovieData(req.body)) {
-      res.status(400).json({
-        message: getMovieValidationError(req.body),
+    // Get the existing movie before updating
+    const existingMovies = await getAllMovies();
+    const existingMovie = existingMovies.find((movie) => movie.id === movieId);
+
+    if (!existingMovie) {
+      res.status(404).json({
+        message: "Movie not found",
       });
       return;
     }
 
-    // Update movie after successful validation
-    const updatedMovie = await editMovieDetails(movieId, req.body);
+    const normalizedData = normalizeMovieData(req.body);
+
+    const movieData = {
+      ...(isValidObject(normalizedData) ? normalizedData : {}),
+      ...(req.file
+        ? { poster_url: getUploadedPosterPath(req.file.filename) }
+        : {}),
+    };
+
+    if (!isValidMovieData(movieData)) {
+      res.status(400).json({
+        message: getMovieValidationError(movieData),
+      });
+      return;
+    }
+
+    const updatedMovie = await editMovieDetails(movieId, movieData);
 
     if (!updatedMovie) {
       res.status(404).json({
         message: "Movie not found",
       });
       return;
+    }
+
+    // Clean up the previous poster if it is no longer used
+    if (existingMovie.poster_url !== updatedMovie.poster_url) {
+      await cleanupPosterIfUnused(existingMovie.poster_url);
     }
 
     res.status(200).json({
@@ -336,7 +443,6 @@ export const deleteMovie = async (
   res: Response,
 ): Promise<void> => {
   try {
-    // Validate movie ID
     const movieId = getValidMovieId(req.params.id);
 
     if (movieId === null) {
@@ -346,7 +452,6 @@ export const deleteMovie = async (
       return;
     }
 
-    // Delete movie
     const deletedMovie = await deleteMovieById(movieId);
 
     if (!deletedMovie) {
@@ -355,6 +460,9 @@ export const deleteMovie = async (
       });
       return;
     }
+
+    // Clean up the poster if no other movie uses it
+    await cleanupPosterIfUnused(deletedMovie.poster_url);
 
     res.status(200).json({
       message: "Movie deleted successfully",
@@ -368,4 +476,3 @@ export const deleteMovie = async (
     });
   }
 };
-

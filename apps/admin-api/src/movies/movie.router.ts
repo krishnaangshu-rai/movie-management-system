@@ -8,19 +8,28 @@ import {
   deleteMovie,
 } from "./movie.controller.js";
 
+// Import admin authentication middleware
+import authenticateAdmin from "../auth/auth.middleware.js";
+
+// Import poster upload middleware
+import uploadPoster from "../middleware/upload.middleware.js";
+
 // Create a separate router for movie routes
 const movieRouter = Router();
 
-// Connect GET / to the getMovies controller
+// Protect all movie routes with admin authentication
+movieRouter.use(authenticateAdmin);
+
+// Get all movies
 movieRouter.get("/", getMovies);
 
-// Connect POST / to the createMovie controller
-movieRouter.post("/", createMovie);
+// Upload poster and create a new movie
+movieRouter.post("/", uploadPoster.single("poster"), createMovie);
 
-// Connect PUT /:id to the updateMovie controller
-movieRouter.put("/:id", updateMovie);
+// Upload a new poster if provided and update movie details
+movieRouter.put("/:id", uploadPoster.single("poster"), updateMovie);
 
-// Connect DELETE /:id to the deleteMovie controller
+// Delete a movie
 movieRouter.delete("/:id", deleteMovie);
 
 // Export the router for app.ts

@@ -19,3 +19,10 @@ dist/
 
 # Test coverage
 coverage/
+
+# Uploaded poster images
+uploads/*
+!uploads/.gitkeep
+!uploads/posters/
+uploads/posters/*
+!uploads/posters/.gitkeep
